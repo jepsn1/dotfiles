@@ -5,12 +5,16 @@ State in ~/.cache/claude-tts/:
   last.txt   cleaned text of the latest reply (any session)
   auto       exists = auto-read on
   skip-next  exists = ignore this reply (set by /speak so its own reply isn't saved/spoken)
+
+Jarvis session (env JARVIS=1, see dotfiles/jarvis): always spoken with priority. Reply = spoken
+line(s), optionally `---` then detail. Appended to ~/.cache/jarvis/log.jsonl for the bar panel.
 """
 
 import json
 import os
 import re
 import sys
+import time
 import urllib.request
 
 STATE = os.path.expanduser("~/.cache/claude-tts")
@@ -56,9 +60,39 @@ def clean(md: str) -> str:
     return re.sub(r"\n\s*\n+", "\n", t).strip()
 
 
+def say(text: str, prio: bool = False):
+    try:
+        url = f"http://127.0.0.1:{PORT}/say" + ("?prio=1" if prio else "")
+        urllib.request.urlopen(url, text.encode(), timeout=1)
+    except OSError:
+        pass
+
+
+def jarvis(raw: str):
+    parts = re.split(r"(?m)^\s*---\s*$", raw, maxsplit=1)
+    summary = parts[0].strip()
+    detail = parts[1].strip() if len(parts) > 1 else ""
+    d = os.path.expanduser("~/.cache/jarvis")
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "log.jsonl"), "a") as f:
+        f.write(json.dumps({"role": "jarvis", "text": summary, "detail": detail, "ts": time.time()}) + "\n")
+    with open(os.path.join(d, "state"), "w") as f:
+        f.write("idle")
+    if summary:
+        say(clean(summary), prio=True)
+    import subprocess  # wake the bar widget now instead of on its next poll
+    subprocess.Popen(["omarchy-shell", "jepsn.jarvis", "live"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def main():
     data = json.load(sys.stdin)
     os.makedirs(STATE, exist_ok=True)
+    if os.environ.get("JARVIS") == "1":  # before skip-next: Jarvis replies are never skipped
+        raw = data.get("last_assistant_message")
+        raw = raw if isinstance(raw, str) else ""
+        if not raw and data.get("transcript_path"):
+            raw = final_reply(data["transcript_path"])
+        return jarvis(raw)
     skip = os.path.join(STATE, "skip-next")
     if os.path.exists(skip):
         os.unlink(skip)
@@ -73,10 +107,7 @@ def main():
     with open(os.path.join(STATE, "last.txt"), "w") as f:
         f.write(text)
     if os.path.exists(os.path.join(STATE, "auto")):
-        try:
-            urllib.request.urlopen(f"http://127.0.0.1:{PORT}/say", text.encode(), timeout=1)
-        except OSError:
-            pass
+        say(text)
 
 
 if __name__ == "__main__":

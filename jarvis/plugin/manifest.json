@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "jepsn.jarvis",
+  "name": "Jarvis",
+  "version": "1.0.0",
+  "author": "jepsn",
+  "license": "MIT",
+  "description": "Voice assistant status in the bar: listening, thinking and speaking states, the conversation with expandable details, and the Claude worker sessions Jarvis runs in herdr. Reads local files, herdr and the local TTS server; no network.",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "Panel.qml" },
+  "barWidget": {
+    "displayName": "Jarvis",
+    "description": "Jarvis state icon; click for conversation and workers, right-click to talk.",
+    "category": "AI",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {}
+  }
+}

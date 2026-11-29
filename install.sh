@@ -30,6 +30,9 @@ bash "$DOTFILES/.agents/install.sh"
 # claude text-to-speech (Kokoro voice, /speak, SUPER+ALT+R/X)
 bash "$DOTFILES/tts/install.sh"
 
+# jarvis voice orchestrator (needs tts)
+bash "$DOTFILES/jarvis/install.sh"
+
 # keyd (optional): only offer if installed and interactive; binary may not be on PATH, so also check the unit
 if command -v keyd >/dev/null 2>&1 || systemctl cat keyd.service >/dev/null 2>&1; then
   if [ -t 0 ]; then

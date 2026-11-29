@@ -1,13 +1,15 @@
 """Claude TTS server: keeps Kokoro loaded, speaks text on request.
 
 POST /say   body = text   -> stop anything playing, speak this
-POST /stop                -> stop speaking
-GET  /health
+POST /say?prio=1          -> same, and normal /say can't interrupt it (Jarvis)
+POST /stop                -> stop speaking (anything)
+GET  /status              -> {"speaking": bool, "prio": bool}
 
 Listens on 127.0.0.1 only (CLAUDE_TTS_PORT, default 7723) so a remote machine
 can reach it later through an SSH tunnel (ssh -R 7723:localhost:7723).
 """
 
+import json
 import os
 import queue
 import re
@@ -29,6 +31,8 @@ kokoro = Kokoro(f"{DATA}/kokoro-v1.0.onnx", f"{DATA}/voices-v1.0.bin")
 lock = threading.Lock()
 generation = 0  # bump to cancel the current job
 player: subprocess.Popen | None = None
+speaking = False
+prio_active = False
 
 
 def chunks(text: str, limit: int = 220):
@@ -59,9 +63,10 @@ def stop():
             player.kill()
 
 
-def speak(text: str, gen: int):
+def speak(text: str, gen: int, prio: bool):
     """Synthesize chunk N+1 while chunk N plays."""
-    global player
+    global player, speaking, prio_active
+    speaking, prio_active = True, prio
     q: queue.Queue = queue.Queue(maxsize=2)
 
     def synth():
@@ -88,17 +93,29 @@ def speak(text: str, gen: int):
             player.wait()
         finally:
             os.unlink(path)
+    with lock:
+        if gen == generation:
+            speaking = prio_active = False
 
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        self._ok(b"ok")
+        if self.path == "/status":
+            self._ok(json.dumps({"speaking": speaking, "prio": prio_active}).encode())
+        else:
+            self._ok(b"ok")
 
     def do_POST(self):
+        global speaking, prio_active
         body = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
+        path, _, query = self.path.partition("?")
+        prio = "prio=1" in query
+        if path == "/say" and prio_active and not prio:
+            return self._ok(b"busy")  # don't talk over Jarvis
         stop()
-        if self.path == "/say" and body.strip():
-            threading.Thread(target=speak, args=(body, generation), daemon=True).start()
+        speaking = prio_active = False
+        if path == "/say" and body.strip():
+            threading.Thread(target=speak, args=(body, generation, prio), daemon=True).start()
         self._ok(b"ok")
 
     def _ok(self, msg):

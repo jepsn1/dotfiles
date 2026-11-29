@@ -1,0 +1,16 @@
+{
+  "tooltip": "Jarvis (right-click to talk)",
+  "state.idle": "Ready",
+  "state.down": "Not running",
+  "state.listening": "Listening…",
+  "state.transcribing": "Transcribing…",
+  "state.thinking": "Thinking…",
+  "state.speaking": "Speaking",
+  "heard": "You: %1",
+  "talk": "Talk (T)",
+  "talkHint": "Super+Alt+J to talk",
+  "workers": "WORKERS",
+  "noWorkers": "No worker sessions",
+  "empty": "Nothing said yet",
+  "details": "Details"
+}

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Start the Jarvis Claude session in its own herdr workspace (idempotent).
+set -euo pipefail
+export PATH="$HOME/.local/bin:$PATH"
+herdr agent get jarvis >/dev/null 2>&1 && exit 0
+# start the herdr server headless if needed (the herdr TUI attaches to it later)
+if ! herdr status server 2>/dev/null | grep -q 'status: running'; then
+  setsid -f herdr server >/dev/null 2>&1
+  for _ in $(seq 1 50); do herdr status server 2>/dev/null | grep -q 'status: running' && break; sleep 0.2; done
+fi
+dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+pane="$(herdr workspace create --cwd "$dir" --label jarvis --env JARVIS=1 --no-focus | jq -r .result.root_pane.pane_id)"
+sleep 1  # let the shell reach its prompt
+herdr agent start jarvis --kind claude --pane "$pane" --timeout 60000 -- \
+  --model "${JARVIS_MODEL:-sonnet}" --permission-mode auto -n jarvis \
+  --append-system-prompt-file "$dir/persona.md" >/dev/null ||
+  echo "jarvis-up: started but not ready yet (startup prompt?); check: herdr agent read jarvis --source visible" >&2
+mkdir -p "$HOME/.cache/jarvis" && echo idle >"$HOME/.cache/jarvis/state"
+echo "jarvis up in $pane"

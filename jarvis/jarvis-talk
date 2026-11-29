@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Toggle: 1st press records, 2nd press transcribes (Superwhisper) and sends it to Jarvis.
+#   jarvis-talk             toggle voice
+#   jarvis-talk "text"      send typed text instead
+#   jarvis-talk --file X    transcribe X (mono 16 kHz wav) and send (testing)
+set -uo pipefail
+export PATH="$HOME/.local/bin:$PATH"
+S="$HOME/.cache/jarvis"; mkdir -p "$S"
+pidf="$S/rec.pid"; wav="$S/rec.wav"
+state() { echo "$1" >"$S/state"; omarchy-shell jepsn.jarvis live >/dev/null 2>&1 & }
+log() { jq -nc --arg r "$1" --arg t "$2" '{role:$r,text:$t,detail:"",ts:(now)}' >>"$S/log.jsonl"; }
+note() { notify-send -a Jarvis -t 4000 "Jarvis" "$1" 2>/dev/null || echo "$1" >&2; }
+
+send() {
+  log user "$1"; state thinking
+  herdr agent get jarvis >/dev/null 2>&1 || "$(dirname "$(readlink -f "$0")")/jarvis-up" >/dev/null || { state idle; note "Couldn't start Jarvis"; exit 1; }
+  if ! out="$(herdr agent prompt jarvis "$1" 2>&1)"; then
+    state idle; note "Jarvis is busy or waiting: $(jq -r '.error.code? // .' <<<"$out" 2>/dev/null | head -c 120)"; exit 1
+  fi
+}
+
+transcribe_send() {
+  state transcribing
+  before="$(superwhisper read | jq -r '.session_id // empty')"
+  superwhisper transcribe "$1" >/dev/null
+  for _ in $(seq 1 300); do  # up to 30s
+    r="$(superwhisper read)"
+    if [[ "$(jq -r '.session_id // empty' <<<"$r")" != "$before" ]] && jq -e '.text != null or .error != null' <<<"$r" >/dev/null; then
+      text="$(jq -r '.text // empty' <<<"$r")"; break
+    fi
+    sleep 0.1
+  done
+  text="${text:-}"  # stays empty on timeout: never resend an old dictation
+  if [[ -z ${text// } ]]; then state idle; note "Didn't catch that."; exit 0; fi
+  send "$text"
+}
+
+if [[ ${1:-} == --file ]]; then transcribe_send "$2"; exit; fi
+if [[ $# -gt 0 ]]; then send "$*"; exit; fi
+
+if [[ -f $pidf ]] && kill -0 "$(cat "$pidf")" 2>/dev/null; then
+  pid="$(cat "$pidf")"; kill -INT "$pid"; rm -f "$pidf"
+  for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 0.05; done  # let pw-record finish the wav
+  transcribe_send "$wav"
+else
+  claude-hush 2>/dev/null
+  rm -f "$wav"
+  pw-record --rate 16000 --channels 1 --format s16 "$wav" & echo $! >"$pidf"
+  state listening
+fi
