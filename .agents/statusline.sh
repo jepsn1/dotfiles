@@ -37,4 +37,6 @@ while read -r key pct reset; do
   out+="$sep$(printf '\e[2m%s\e[0m ' "$label")$(bar "${pct%.*}")"
   [[ -n $reset && $reset != null ]] && out+="$(printf ' \e[2m↻%s\e[0m' "$(ago "${reset%.*}")")"
 done < <(jq -r '.rate_limits // {} | to_entries[] | select(.value.used_percentage != null) | "\(.key) \(.value.used_percentage) \(.value.resets_at)"' <<<"$input")
+# auto-read (dotfiles/tts) on
+[[ -e $HOME/.cache/claude-tts/auto ]] && out+="$sep🔊"
 printf '%s' "$out"

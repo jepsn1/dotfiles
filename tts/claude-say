@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Speak text via the claude-tts server.
+#   claude-say            -> latest Claude reply (~/.cache/claude-tts/last.txt)
+#   claude-say "text"     -> that text
+#   echo text | claude-say -
+set -euo pipefail
+port="${CLAUDE_TTS_PORT:-7723}"
+last="$HOME/.cache/claude-tts/last.txt"
+if [[ $# -gt 0 && $1 != - ]]; then text="$*"
+elif [[ ${1:-} == - ]]; then text="$(cat)"
+elif [[ -s $last ]]; then text="$(cat "$last")"
+else notify-send -a claude-tts "Nothing to read yet" 2>/dev/null || echo "nothing to read yet" >&2; exit 1
+fi
+curl -sf --max-time 2 --data-binary "$text" "http://127.0.0.1:$port/say" >/dev/null || {
+  notify-send -a claude-tts "TTS server not running" "systemctl --user start claude-tts" 2>/dev/null
+  echo "claude-tts server not running: systemctl --user start claude-tts" >&2; exit 1; }
