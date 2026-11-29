@@ -21,3 +21,10 @@ done
 ln -sf "$AGENTS_DIR/statusline.sh" "$HOME/.claude/statusline.sh"
 
 echo "linked AGENTS.md + statusline + $(find "$AGENTS_DIR/skills" -maxdepth 1 -mindepth 1 -type d | wc -l) skills into ~/.claude"
+
+# status line in user settings, unless a machine-wide managed-settings already sets it (multi-user server)
+if [ ! -f /etc/claude-code/managed-settings.json ]; then
+  S="$HOME/.claude/settings.json"; [ -f "$S" ] || echo '{}' >"$S"
+  tmp="$(mktemp)"
+  jq '.statusLine = {"type":"command","command":"bash ~/.claude/statusline.sh"}' "$S" >"$tmp" && mv "$tmp" "$S"
+fi
