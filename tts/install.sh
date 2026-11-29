@@ -6,6 +6,10 @@ TTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DATA="$HOME/.local/share/claude-tts"
 REL="https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0"
 
+# desktop only: skip on headless/server boxes (no Hyprland or no PipeWire)
+if ! command -v hyprctl >/dev/null || ! command -v pw-play >/dev/null; then
+  echo "claude-tts: no Hyprland/PipeWire, skipping"; exit 0
+fi
 command -v uv >/dev/null || { echo "claude-tts: needs uv, skipping" >&2; exit 0; }
 mkdir -p "$DATA" "$HOME/.cache/claude-tts" "$HOME/.local/bin" "$HOME/.config/systemd/user"
 

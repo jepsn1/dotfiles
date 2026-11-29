@@ -61,14 +61,18 @@ def speak(text: str, gen: int):
     q: queue.Queue = queue.Queue(maxsize=2)
 
     def synth():
-        for c in chunks(text):
-            if gen != generation:
-                break
-            samples, sr = kokoro.create(c, voice=VOICE, speed=SPEED, lang=LANG)
-            f = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
-            sf.write(f.name, samples, sr)
-            q.put(f.name)
-        q.put(None)
+        try:
+            for c in chunks(text):
+                if gen != generation:
+                    break
+                samples, sr = kokoro.create(c, voice=VOICE, speed=SPEED, lang=LANG)
+                f = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
+                sf.write(f.name, samples, sr)
+                q.put(f.name)
+        except Exception as e:
+            print(f"synth error: {e}", flush=True)
+        finally:
+            q.put(None)
 
     threading.Thread(target=synth, daemon=True).start()
     while (path := q.get()) is not None:
