@@ -86,6 +86,12 @@ Panel {
     expanded = e
   }
   function talk() { Quickshell.execDetached([root.talkCmd]) }
+  function openDetail(entry) {
+    if (entry) { var e = Object.assign({}, expanded); e[entry.ts] = true; expanded = e }
+    liveOpen = false
+    open()
+  }
+  readonly property bool lastHasDetail: lastJarvis !== null && lastJarvis.detail !== ""
 
   onActiveChanged: {
     if (active) { liveHide.stop(); if (!opened) liveOpen = true }
@@ -106,7 +112,7 @@ Panel {
     repeat: true
     onTriggered: root.refresh()
   }
-  Timer { id: liveHide; interval: 8000; onTriggered: root.liveOpen = false }
+  Timer { id: liveHide; interval: root.lastHasDetail ? 15000 : 8000; onTriggered: root.liveOpen = false }
 
   // Every bar instance (one per monitor) reacts at once when the scripts write state/log.
   FileView { path: Quickshell.env("HOME") + "/.cache/jarvis/state"; watchChanges: true; onFileChanged: root.refresh() }
@@ -176,6 +182,18 @@ Panel {
         text: root.lastJarvis ? root.lastJarvis.text : ""
         wrapMode: Text.Wrap
       }
+      PlainLine {
+        visible: root.lastHasDetail && root.lastUser !== null && root.lastJarvis.ts >= root.lastUser.ts
+                 && (root.phase === "idle" || root.phase === "speaking")
+        text: "▸ " + strings.t("clickDetails")
+        color: root.dim
+        font.pixelSize: Style.font.caption
+      }
+    }
+    MouseArea {  // whole card: open the panel with this answer expanded
+      anchors.fill: liveCol
+      cursorShape: Qt.PointingHandCursor
+      onClicked: root.openDetail(root.lastJarvis)
     }
   }
 

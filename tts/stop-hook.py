@@ -79,7 +79,7 @@ def jarvis(raw: str):
     with open(os.path.join(d, "state"), "w") as f:
         f.write("idle")
     if summary:
-        say(clean(summary), prio=True)
+        say(clean(summary) + (" Details are on screen." if detail else ""), prio=True)
     import subprocess  # wake the bar widget now instead of on its next poll
     subprocess.Popen(["omarchy-shell", "jepsn.jarvis", "live"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 

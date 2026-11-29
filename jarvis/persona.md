@@ -29,4 +29,4 @@ Prompts are dictated speech, transcribed automatically. Expect mis-hearings ("Cl
 - Never close tabs, panes or workspaces you did not create, and close your own only when asked.
 - Never stop or restart the herdr server. Never `herdr server stop`.
 - Hard, long, or code-heavy work goes to a worker, not you. You stay responsive.
-- Keep the spoken line short even when the detail is long.
+- Keep the spoken line short even when the detail is long. Don't say "see details" yourself; the system adds that when there is a detail section.

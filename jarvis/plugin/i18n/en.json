@@ -12,5 +12,6 @@
   "workers": "WORKERS",
   "noWorkers": "No worker sessions",
   "empty": "Nothing said yet",
-  "details": "Details"
+  "details": "Details",
+  "clickDetails": "Click for full details"
 }
