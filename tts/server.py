@@ -32,11 +32,15 @@ player: subprocess.Popen | None = None
 
 
 def chunks(text: str, limit: int = 220):
-    """Split into sentence groups so the first audio starts quickly."""
-    buf = ""
+    """Split into sentence groups. First chunk = first sentence alone, so audio starts fast."""
+    buf, first = "", True
     for s in re.split(r"(?<=[.!?:;])\s+|\n+", text):
         s = s.strip()
         if not s:
+            continue
+        if first:
+            first = False
+            yield s
             continue
         if buf and len(buf) + len(s) > limit:
             yield buf
