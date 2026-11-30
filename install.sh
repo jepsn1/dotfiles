@@ -19,6 +19,16 @@ mkdir -p "$HOME/.local/bin"
 rm -f "$HOME/.local/bin/dev-tmux"
 ln -s "$DOTFILES/dev-tmux" "$HOME/.local/bin/dev-tmux"
 
+# jira helper (curl wrapper). Needs ~/.config/jira/env with JIRA_EMAIL, JIRA_TOKEN, JIRA_SITE (secret, not in this repo).
+ln -sfn "$DOTFILES/jira" "$HOME/.local/bin/jira"
+[ -f "$HOME/.config/jira/env" ] || echo "jira: create ~/.config/jira/env (chmod 600) with JIRA_EMAIL, JIRA_TOKEN, JIRA_SITE" >&2
+
+# personal Hyprland overrides, loaded from the Omarchy bindings.lua
+B="$HOME/.config/hypr/bindings.lua"
+if [ -f "$B" ] && ! grep -qF "$DOTFILES/hypr/personal.lua" "$B"; then
+  printf '\n-- Personal overrides (dotfiles/hypr)\ndofile("%s")\n' "$DOTFILES/hypr/personal.lua" >>"$B"
+fi
+
 # neovim config (public fork of kickstart.nvim)
 if command -v nvim >/dev/null 2>&1 && [ ! -e "$HOME/.config/nvim" ]; then
   git clone -q https://github.com/jepsn1/kickstart.nvim "$HOME/.config/nvim"

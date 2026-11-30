@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Jarvis: voice orchestrator (Claude in herdr) + bar widget + SUPER+ALT+J. Needs tts/ installed first.
+# Jarvis: voice orchestrator (Claude in herdr) + bar widget + ALT+SPACE (and SUPER+ALT+J). Needs tts/ installed first.
 # Idempotent. Run standalone: bash ~/dotfiles/jarvis/install.sh
 set -euo pipefail
 J="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -26,5 +26,5 @@ if [ -f "$B" ] && ! grep -qF "$J/hypr.lua" "$B"; then
   printf '\n-- Jarvis (dotfiles/jarvis)\ndofile("%s")\n' "$J/hypr.lua" >>"$B"
 fi
 
-echo "jarvis installed. SUPER+ALT+J talk, bar icon for the panel. Starts at login (or run: jarvis-up)."
+echo "jarvis installed. ALT+SPACE (or SUPER+ALT+J) talk, bar icon for the panel. Starts at login (or run: jarvis-up)."
 echo "first run: Claude asks to trust ~/dotfiles/jarvis once; answer it in the jarvis herdr pane."

@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Tiny Jira Cloud helper over curl. Credentials: ~/.config/jira/env
+# (JIRA_EMAIL, JIRA_TOKEN, JIRA_SITE). Default scope = MY tickets in LOGB.
+#
+#   jira me                      who am I
+#   jira mine [extra-jql]        my open LOGB issues (board 203 "Development")
+#   jira get KEY                 summary/status/assignee/description/comments
+#   jira search 'JQL'            arbitrary JQL (still add assignee=currentUser() yourself)
+#   jira comment KEY 'text'      add a comment
+#   jira transitions KEY         list available transitions
+#   jira transition KEY 'Name'   move issue (by transition name)
+set -euo pipefail
+. "$HOME/.config/jira/env"
+PROJECT="${JIRA_PROJECT:-LOGB}"
+BOARD="${JIRA_BOARD:-203}"
+api() { curl -sS --max-time 30 -u "$JIRA_EMAIL:$JIRA_TOKEN" -H 'Accept: application/json' "$@"; }
+adf() { jq -n --arg t "$1" '{type:"doc",version:1,content:[{type:"paragraph",content:[{type:"text",text:$t}]}]}'; }
+# Flatten Atlassian Document Format to plain text (good enough for reading)
+adf2txt='def walk_: if type=="object" then (if .type=="text" then .text elif .type=="hardBreak" then "\n" else ((.content//[])|map(walk_)|join("")) + (if (.type|IN("paragraph","heading","listItem","codeBlock")) then "\n" else "" end) end) elif type=="array" then map(walk_)|join("") else "" end; walk_'
+search() {
+  local jql="$1"
+  api -G "$JIRA_SITE/rest/api/3/search/jql" --data-urlencode "jql=$jql" --data-urlencode "maxResults=${2:-50}" --data-urlencode "fields=summary,status,priority,issuetype,assignee,updated" \
+  | jq -r '.issues[] | "\(.key)\t\(.fields.status.name)\t\(.fields.issuetype.name)\t\(.fields.priority.name // "-")\t\(.fields.updated[0:10])\t\(.fields.summary)"' | column -t -s $'\t'
+}
+case "${1:-}" in
+  me) api "$JIRA_SITE/rest/api/3/myself" | jq -r '"\(.displayName) <\(.emailAddress)> accountId=\(.accountId)"' ;;
+  mine) search "project = $PROJECT AND assignee = currentUser() AND statusCategory != Done ${2:+AND $2} ORDER BY updated DESC" ;;
+  search) search "$2" "${3:-50}" ;;
+  get)
+    api "$JIRA_SITE/rest/api/3/issue/$2?fields=summary,status,priority,issuetype,assignee,reporter,created,updated,labels,description,comment,parent" \
+    | jq -r --arg f "$adf2txt" '
+      "\(.key)  [\(.fields.status.name)] \(.fields.issuetype.name) / \(.fields.priority.name // "-")",
+      "Summary:  \(.fields.summary)",
+      "Assignee: \(.fields.assignee.displayName // "-")   Reporter: \(.fields.reporter.displayName // "-")",
+      "Created:  \(.fields.created[0:10])   Updated: \(.fields.updated[0:10])   Labels: \(.fields.labels|join(","))",
+      (if .fields.parent then "Parent:   \(.fields.parent.key) \(.fields.parent.fields.summary)" else empty end),
+      "URL:      '"$JIRA_SITE"'/browse/\(.key)",
+      "", "--- Description", (.fields.description // "" | '"$adf2txt"'),
+      "", "--- Comments (\(.fields.comment.total))",
+      (.fields.comment.comments[] | "[\(.created[0:16]) \(.author.displayName)]\n\(.body | '"$adf2txt"')")' ;;
+  comment) api -X POST -H 'Content-Type: application/json' "$JIRA_SITE/rest/api/3/issue/$2/comment" -d "$(jq -n --argjson b "$(adf "$3")" '{body:$b}')" | jq -r '"commented: \(.id)"' ;;
+  transitions) api "$JIRA_SITE/rest/api/3/issue/$2/transitions" | jq -r '.transitions[] | "\(.id)\t\(.name)\t→ \(.to.name)"' ;;
+  transition)
+    tid=$(api "$JIRA_SITE/rest/api/3/issue/$2/transitions" | jq -r --arg n "$3" '.transitions[] | select(.name|ascii_downcase==($n|ascii_downcase)) | .id' | head -1)
+    [ -n "$tid" ] || { echo "no transition named '$3'"; exit 1; }
+    api -X POST -H 'Content-Type: application/json' "$JIRA_SITE/rest/api/3/issue/$2/transitions" -d "{\"transition\":{\"id\":\"$tid\"}}" && echo "moved $2 → $3" ;;
+  *) sed -n '2,12p' "$0" ;;
+esac
