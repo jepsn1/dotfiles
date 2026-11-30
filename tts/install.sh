@@ -16,6 +16,12 @@ mkdir -p "$DATA" "$HOME/.cache/claude-tts" "$HOME/.local/bin" "$HOME/.config/sys
 # python env + model (model ~350MB, downloaded not committed)
 [ -x "$DATA/venv/bin/python" ] || uv venv -q -p 3.12 "$DATA/venv"
 VIRTUAL_ENV="$DATA/venv" uv pip install -q kokoro-onnx soundfile
+# NVIDIA GPU: swap in the CUDA build (~2GB incl. CUDA/cuDNN libs; ~0.2s to first audio vs ~0.6s CPU).
+# Both packages provide the `onnxruntime` module, so only one may be installed.
+if command -v nvidia-smi >/dev/null && nvidia-smi -L >/dev/null 2>&1; then
+  VIRTUAL_ENV="$DATA/venv" uv pip uninstall -q onnxruntime 2>/dev/null || true
+  VIRTUAL_ENV="$DATA/venv" uv pip install -q "onnxruntime-gpu[cuda,cudnn]"
+fi
 for f in kokoro-v1.0.onnx voices-v1.0.bin; do
   [ -s "$DATA/$f" ] || curl -fSL# -o "$DATA/$f" "$REL/$f"
 done

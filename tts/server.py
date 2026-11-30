@@ -53,7 +53,32 @@ SPEED = float(os.environ.get("CLAUDE_TTS_SPEED", "1.05"))
 PORT = int(os.environ.get("CLAUDE_TTS_PORT", "7723"))
 LANG = "en-gb" if VOICE.startswith("b") else "en-us"
 
-kokoro = Kokoro(f"{DATA}/kokoro-v1.0.onnx", f"{DATA}/voices-v1.0.bin")
+DEVICE = os.environ.get("CLAUDE_TTS_DEVICE", "auto")  # auto | cuda | cpu
+
+
+def load_kokoro():
+    """NVIDIA GPU when available (~0.2s to first audio vs ~0.6s on CPU), else CPU."""
+    model, voices = f"{DATA}/kokoro-v1.0.onnx", f"{DATA}/voices-v1.0.bin"
+    if DEVICE != "cpu":
+        try:
+            import onnxruntime as rt
+            if "CUDAExecutionProvider" in rt.get_available_providers():
+                rt.preload_dlls()  # CUDA/cuDNN from the nvidia-* pip packages
+                opts = rt.SessionOptions()
+                opts.log_severity_level = 3  # hide harmless Memcpy/ScatterND warnings
+                sess = rt.InferenceSession(model, opts, providers=["CUDAExecutionProvider", "CPUExecutionProvider"])
+                if "CUDAExecutionProvider" in sess.get_providers():
+                    k = Kokoro.from_session(sess, voices)
+                    k.create("Warm up.", voice=VOICE, lang=LANG)  # first CUDA run is slow; do it now
+                    print("claude-tts: device=cuda", flush=True)
+                    return k
+        except Exception as e:
+            print(f"claude-tts: cuda failed ({e}), using cpu", flush=True)
+    print("claude-tts: device=cpu", flush=True)
+    return Kokoro(model, voices)
+
+
+kokoro = load_kokoro()
 lock = threading.Lock()
 generation = 0  # bump to cancel the current job
 player: subprocess.Popen | None = None
