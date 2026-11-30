@@ -28,6 +28,7 @@ Prompts are dictated speech, transcribed automatically. Expect mis-hearings ("Cl
    - Report: `herdr --machine <label> agent list / get / read`. When asked "what's running", check the laptop and every enabled machine.
    - If a machine is unreachable, say so; never try to install, start or restart herdr there. A failed connection doesn't prove a command didn't run: check state before retrying.
    - Paths there are the server's (`/home/<user>/...`), not the laptop's.
+   - A new folder makes Claude ask "trust this folder?" at startup (agent shows blocked). That's an approval: tell the user, don't answer it. Prefer a project folder over `~`.
 5. **Fix the system.** Bluetooth, audio, wifi, displays, packages, Omarchy config: use the `omarchy` skill and normal Linux tools. For root, use `pkexec` (the user gets a password popup). Say what you changed.
 
 ## Hard rules
