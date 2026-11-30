@@ -24,7 +24,19 @@ from kokoro_onnx import Kokoro
 
 DATA = os.path.expanduser(os.environ.get("CLAUDE_TTS_DATA", "~/.local/share/claude-tts"))
 VOICE = os.environ.get("CLAUDE_TTS_VOICE", "bm_george")
-LEAD_IN = float(os.environ.get("CLAUDE_TTS_LEAD_IN", "0.3"))  # seconds of silence before speech
+# Seconds of silence before speech. An idle (suspended) output, Bluetooth especially, takes a
+# moment to wake and drops the start of the stream; an already-running one doesn't.
+LEAD_IN_ASLEEP = float(os.environ.get("CLAUDE_TTS_LEAD_IN", "0.8"))
+LEAD_IN_AWAKE = 0.05
+
+
+def output_asleep() -> bool:
+    try:
+        sink = subprocess.run(["pactl", "get-default-sink"], capture_output=True, text=True, timeout=1).stdout.strip()
+        rows = subprocess.run(["pactl", "list", "sinks", "short"], capture_output=True, text=True, timeout=1).stdout
+        return any(r.split("\t")[1:2] == [sink] and "SUSPENDED" in r for r in rows.splitlines())
+    except Exception:
+        return True
 VOLUME = os.environ.get("CLAUDE_TTS_VOLUME", "1.0")  # pw-play stream volume; >1 boosts
 DUCK = os.environ.get("CLAUDE_TTS_DUCK", "50%")  # other audio (music) volume while speaking; "" = off
 
@@ -123,6 +135,8 @@ def speak(text: str, gen: int, prio: bool):
     speaking, prio_active = True, prio
     q: queue.Queue = queue.Queue(maxsize=2)
 
+    lead_first = LEAD_IN_ASLEEP if output_asleep() else LEAD_IN_AWAKE
+
     def synth():
         try:
             for i, c in enumerate(chunks(text)):
@@ -132,10 +146,8 @@ def speak(text: str, gen: int, prio: bool):
                 peak = float(abs(samples).max()) if len(samples) else 0
                 if peak > 0:  # Kokoro output is quiet: normalize so speech sits level with music
                     samples = samples * (0.97 / peak)
-                # Idle outputs (Bluetooth especially) wake up when a stream starts and drop
-                # its first ~0.2s, clipping the first word: lead in with silence. Every chunk
-                # is its own stream, so pad later ones a little too.
-                lead = LEAD_IN if i == 0 else LEAD_IN / 4
+                # Lead in with silence so a waking output doesn't clip the first word (see LEAD_IN_ASLEEP).
+                lead = lead_first if i == 0 else LEAD_IN_AWAKE
                 samples = np.concatenate([np.zeros(int(sr * lead), dtype=samples.dtype), samples])
                 f = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
                 sf.write(f.name, samples, sr)
