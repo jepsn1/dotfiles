@@ -4,6 +4,7 @@ After=pipewire.service
 
 [Service]
 # Voice/speed: systemctl --user edit claude-tts -> Environment=CLAUDE_TTS_VOICE=bm_lewis
+Environment=CLAUDE_TTS_VOICE=af_heart
 ExecStart=%h/.local/share/claude-tts/venv/bin/python %h/dotfiles/tts/server.py
 Restart=on-failure
 
