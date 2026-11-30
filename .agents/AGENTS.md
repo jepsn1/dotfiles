@@ -18,3 +18,18 @@
 - Shared for all users (marcus, work1, work2): ONE checkout at `/srv/dotfiles` (`~/dotfiles` = symlink). This file, skills, statusline live in `.agents/`; shared Claude settings in `.agents/managed-settings.json` (→ `/etc/claude-code/managed-settings.json`).
 - Change shared config there, once — never per-user copies, jq edits of `~/.claude/settings.json`, or per-worker pull/install steps.
 - Only marcus can write it. As a worker: don't try; propose the change to the user instead.
+
+## Dev servers: laptop ↔ server ports
+
+The user works from the laptop (Omarchy) and runs code on the server (`bare-metal`, users marcus/work1/work2). Always-on SSH tunnels (laptop systemd `dev-tunnel@<user>`) forward these laptop ports to the server's localhost. Source of truth: `ssh/herdr.conf` in the dotfiles repo.
+
+| Server user | Server port (bind dev server here) | User opens on laptop |
+|---|---|---|
+| work1 | 4100 | http://localhost:3000 and :4100 |
+| work1 | 3100, 5173 | http://localhost:3100, :5173 |
+| work2 | 4200 | http://localhost:4200 |
+| marcus | 5173 | http://localhost:4000 |
+
+- On the server: start dev servers on the port above for your user (`whoami`); 127.0.0.1 is enough. Then tell the user the **laptop** URL, not the server port.
+- Any other port isn't reachable from the laptop browser. Need one? Propose a new forward in `ssh/herdr.conf` (laptop restarts `dev-tunnel@<user>`); don't invent URLs.
+- Don't suggest `http://bare-metal:<port>`: plain http on a non-localhost origin breaks Secure cookies and OAuth.
