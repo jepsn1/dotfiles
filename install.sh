@@ -16,6 +16,9 @@ ln -sfn "$DOTFILES/.tmux.conf" "$HOME/.tmux.conf"
 infocmp -x xterm-ghostty >/dev/null 2>&1 || tic -x "$DOTFILES/terminfo/ghostty.terminfo"
 
 mkdir -p "$HOME/.local/bin"
+# ~/.local/bin on PATH for non-login shells too (herdr panes run bash without ~/.profile)
+grep -qF '$HOME/.local/bin' "$HOME/.bashrc" 2>/dev/null \
+  || printf '\n# user bin (claude, herdr) also for non-login shells, e.g. herdr panes\nexport PATH="$HOME/.local/bin:$PATH"\n' >>"$HOME/.bashrc"
 rm -f "$HOME/.local/bin/dev-tmux"
 ln -s "$DOTFILES/dev-tmux" "$HOME/.local/bin/dev-tmux"
 
