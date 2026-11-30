@@ -18,11 +18,13 @@ import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import numpy as np
 import soundfile as sf
 from kokoro_onnx import Kokoro
 
 DATA = os.path.expanduser(os.environ.get("CLAUDE_TTS_DATA", "~/.local/share/claude-tts"))
 VOICE = os.environ.get("CLAUDE_TTS_VOICE", "bm_george")
+LEAD_IN = float(os.environ.get("CLAUDE_TTS_LEAD_IN", "0.3"))  # seconds of silence before speech
 VOLUME = os.environ.get("CLAUDE_TTS_VOLUME", "1.0")  # pw-play stream volume; >1 boosts
 DUCK = os.environ.get("CLAUDE_TTS_DUCK", "50%")  # other audio (music) volume while speaking; "" = off
 
@@ -123,13 +125,18 @@ def speak(text: str, gen: int, prio: bool):
 
     def synth():
         try:
-            for c in chunks(text):
+            for i, c in enumerate(chunks(text)):
                 if gen != generation:
                     break
                 samples, sr = kokoro.create(c, voice=VOICE, speed=SPEED, lang=LANG)
                 peak = float(abs(samples).max()) if len(samples) else 0
                 if peak > 0:  # Kokoro output is quiet: normalize so speech sits level with music
                     samples = samples * (0.97 / peak)
+                # Idle outputs (Bluetooth especially) wake up when a stream starts and drop
+                # its first ~0.2s, clipping the first word: lead in with silence. Every chunk
+                # is its own stream, so pad later ones a little too.
+                lead = LEAD_IN if i == 0 else LEAD_IN / 4
+                samples = np.concatenate([np.zeros(int(sr * lead), dtype=samples.dtype), samples])
                 f = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
                 sf.write(f.name, samples, sr)
                 q.put(f.name)
