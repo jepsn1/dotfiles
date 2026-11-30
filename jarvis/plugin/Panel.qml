@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
@@ -29,6 +30,11 @@ Panel {
   property var offline: []  // saved herdr SSH machines that didn't answer
   property var expanded: ({})
   property bool liveOpen: false
+  readonly property bool onFocusedMonitor: {
+    var w = button.QsWindow.window
+    var f = Hyprland.focusedMonitor
+    return !f || !w || !w.screen || w.screen.name === f.name
+  }
 
   readonly property bool active: jstate !== "idle" || speaking
   readonly property string phase: speaking ? "speaking" : jstate
@@ -169,7 +175,8 @@ Panel {
     owner: root
     bar: root.bar
     triggerMode: "hover"
-    open: root.liveOpen && !root.opened
+    // Only on the focused monitor, like Omarchy's notifications (each monitor has its own bar).
+    open: root.liveOpen && !root.opened && root.onFocusedMonitor
     contentWidth: live.fittedContentWidth(Style.space(380))
     contentHeight: live.fittedContentHeight(liveCol.implicitHeight)
 
