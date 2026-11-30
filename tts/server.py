@@ -26,8 +26,8 @@ DATA = os.path.expanduser(os.environ.get("CLAUDE_TTS_DATA", "~/.local/share/clau
 VOICE = os.environ.get("CLAUDE_TTS_VOICE", "bm_george")
 # Seconds of silence before speech. An idle (suspended) output, Bluetooth especially, takes a
 # moment to wake and drops the start of the stream; an already-running one doesn't.
-LEAD_IN_ASLEEP = float(os.environ.get("CLAUDE_TTS_LEAD_IN", "0.6"))
-LEAD_IN_AWAKE = 0.05
+LEAD_IN_ASLEEP = float(os.environ.get("CLAUDE_TTS_LEAD_IN", "0.5"))
+LEAD_IN_AWAKE = 0.0
 
 
 def output_asleep() -> bool:
