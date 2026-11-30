@@ -1,0 +1,11 @@
+[Unit]
+Description=Dev-server port forwards to the server (%i), see ~/dotfiles/ssh/herdr.conf
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 tunnel-%i
+Restart=always
+RestartSec=20
+
+[Install]
+WantedBy=default.target

@@ -46,6 +46,11 @@ if command -v hyprctl >/dev/null 2>&1; then
   grep -qF "Include $DOTFILES/ssh/herdr.conf" "$HOME/.ssh/config" || grep -qF 'Include ~/dotfiles/ssh/herdr.conf' "$HOME/.ssh/config" \
     || { printf 'Include ~/dotfiles/ssh/herdr.conf\n\n' | cat - "$HOME/.ssh/config" >"$HOME/.ssh/config.new" && mv "$HOME/.ssh/config.new" "$HOME/.ssh/config"; }
   chmod 600 "$HOME/.ssh/config"
+  # always-on dev-server tunnels (localhost:3000 etc. -> server), see ssh/herdr.conf
+  mkdir -p "$HOME/.config/systemd/user"
+  ln -sfn "$DOTFILES/ssh/dev-tunnel@.service" "$HOME/.config/systemd/user/dev-tunnel@.service"
+  systemctl --user daemon-reload
+  for u in marcus work1 work2; do systemctl --user enable --now "dev-tunnel@$u" 2>/dev/null || true; done
 fi
 
 # claude text-to-speech (Kokoro voice, /speak, SUPER+ALT+R/X)
