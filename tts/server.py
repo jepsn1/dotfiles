@@ -24,7 +24,7 @@ from kokoro_onnx import Kokoro
 DATA = os.path.expanduser(os.environ.get("CLAUDE_TTS_DATA", "~/.local/share/claude-tts"))
 VOICE = os.environ.get("CLAUDE_TTS_VOICE", "bm_george")
 VOLUME = os.environ.get("CLAUDE_TTS_VOLUME", "1.0")  # pw-play stream volume; >1 boosts
-DUCK = os.environ.get("CLAUDE_TTS_DUCK", "35%")  # other audio (music) volume while speaking; "" = off
+DUCK = os.environ.get("CLAUDE_TTS_DUCK", "50%")  # other audio (music) volume while speaking; "" = off
 
 ducked: dict[int, str] = {}  # sink-input index -> volume to restore
 
