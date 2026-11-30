@@ -18,14 +18,12 @@ import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-import numpy as np
 import soundfile as sf
 from kokoro_onnx import Kokoro
 
 DATA = os.path.expanduser(os.environ.get("CLAUDE_TTS_DATA", "~/.local/share/claude-tts"))
 VOICE = os.environ.get("CLAUDE_TTS_VOICE", "bm_george")
 VOLUME = os.environ.get("CLAUDE_TTS_VOLUME", "1.0")  # pw-play stream volume; >1 boosts
-DRIVE = float(os.environ.get("CLAUDE_TTS_DRIVE", "2.5"))  # loudness compression, 1 = off-ish
 DUCK = os.environ.get("CLAUDE_TTS_DUCK", "35%")  # other audio (music) volume while speaking; "" = off
 
 ducked: dict[int, str] = {}  # sink-input index -> volume to restore
@@ -107,7 +105,6 @@ def speak(text: str, gen: int, prio: bool):
                 peak = float(abs(samples).max()) if len(samples) else 0
                 if peak > 0:  # Kokoro output is quiet: normalize so speech sits level with music
                     samples = samples * (0.97 / peak)
-                    samples = np.tanh(DRIVE * samples) / np.tanh(DRIVE)  # compress: louder speech, same peak
                 f = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
                 sf.write(f.name, samples, sr)
                 q.put(f.name)
