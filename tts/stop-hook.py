@@ -3,6 +3,7 @@
 
 State in ~/.cache/claude-tts/:
   last.txt   cleaned text of the latest reply (any session)
+  by-pid/<claude pid>.txt   same, per Claude session (claude-say reads the focused window's)
   auto       exists = auto-read on
   skip-next  exists = ignore this reply (set by /speak so its own reply isn't saved/spoken)
 
@@ -60,6 +61,35 @@ def clean(md: str) -> str:
     return re.sub(r"\n\s*\n+", "\n", t).strip()
 
 
+def claude_pid() -> int | None:
+    """PID of the Claude Code process running this hook (nearest ancestor named claude)."""
+    pid = os.getppid()
+    for _ in range(6):
+        try:
+            with open(f"/proc/{pid}/comm") as f:
+                if f.read().strip() == "claude":
+                    return pid
+            with open(f"/proc/{pid}/stat") as f:
+                pid = int(f.read().rsplit(")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            return None
+    return None
+
+
+def save_session(text: str):
+    """Per-session copy, so claude-say can read the focused window's latest reply."""
+    pid = claude_pid()
+    if not pid or not text:
+        return
+    d = os.path.join(STATE, "by-pid")
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, f"{pid}.txt"), "w") as f:
+        f.write(text)
+    for n in os.listdir(d):  # drop files of sessions that have exited
+        if n.endswith(".txt") and not os.path.exists(f"/proc/{n[:-4]}"):
+            os.unlink(os.path.join(d, n))
+
+
 def say(text: str, prio: bool = False):
     try:
         url = f"http://127.0.0.1:{PORT}/say" + ("?prio=1" if prio else "")
@@ -78,6 +108,7 @@ def jarvis(raw: str):
         f.write(json.dumps({"role": "jarvis", "text": summary, "detail": detail, "ts": time.time()}) + "\n")
     with open(os.path.join(d, "state"), "w") as f:
         f.write("idle")
+    save_session(clean(summary))
     if summary:
         say(clean(summary) + (" Details are on screen." if detail else ""), prio=True)
     import subprocess  # wake the bar widget now instead of on its next poll
@@ -106,6 +137,7 @@ def main():
         return
     with open(os.path.join(STATE, "last.txt"), "w") as f:
         f.write(text)
+    save_session(text)
     if os.path.exists(os.path.join(STATE, "auto")):
         say(text)
 

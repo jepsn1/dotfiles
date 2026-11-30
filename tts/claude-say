@@ -1,13 +1,51 @@
 #!/usr/bin/env bash
 # Speak text via the claude-tts server.
-#   claude-say            -> latest Claude reply (~/.cache/claude-tts/last.txt)
+#   claude-say            -> latest Claude reply in the focused window (else latest anywhere)
 #   claude-say "text"     -> that text
 #   echo text | claude-say -
 set -euo pipefail
 port="${CLAUDE_TTS_PORT:-7723}"
-last="$HOME/.cache/claude-tts/last.txt"
+S="$HOME/.cache/claude-tts"
+last="$S/last.txt"
+
+# All descendant PIDs of $1 (inclusive).
+tree() {
+  local p
+  echo "$1"
+  for p in $(pgrep -P "$1" 2>/dev/null); do tree "$p"; done
+}
+
+# Reply file of the Claude session in the focused window: the stop hook saves each
+# session's reply as by-pid/<claude pid>.txt. Plain terminal: Claude is a child of the
+# window. herdr: panes run under the herdr server, so ask herdr for its focused pane.
+focused_reply() {
+  local win pids herdr_client pane fg best="" newest=0 p f m
+  command -v hyprctl >/dev/null || return 1
+  win="$(hyprctl activewindow -j 2>/dev/null | jq -r '.pid // empty')"
+  [[ -n $win ]] || return 1
+  pids="$(tree "$win")"
+  herdr_client=0
+  for p in $pids; do [[ $(cat /proc/$p/comm 2>/dev/null) == herdr ]] && herdr_client=1; done
+  if (( herdr_client )); then
+    pane="$(herdr pane list 2>/dev/null | jq -r '[.result.panes[] | select(.focused)][0].pane_id // empty')"
+    if [[ -n $pane ]]; then
+      for fg in $(herdr pane process-info --pane "$pane" 2>/dev/null | jq -r '.result.process_info.foreground_processes[]?.pid'); do
+        pids+=$'\n'"$(tree "$fg")"
+      done
+    fi
+  fi
+  for p in $pids; do
+    f="$S/by-pid/$p.txt"
+    [[ -s $f ]] || continue
+    m="$(stat -c %Y "$f")"
+    (( m > newest )) && { newest=$m; best=$f; }
+  done
+  [[ -n $best ]] && echo "$best"
+}
+
 if [[ $# -gt 0 && $1 != - ]]; then text="$*"
 elif [[ ${1:-} == - ]]; then text="$(cat)"
+elif f="$(focused_reply)" && [[ -n $f ]]; then text="$(cat "$f")"
 elif [[ -s $last ]]; then text="$(cat "$last")"
 else notify-send -a claude-tts "Nothing to read yet" 2>/dev/null || echo "nothing to read yet" >&2; exit 1
 fi
