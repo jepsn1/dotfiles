@@ -18,12 +18,39 @@ import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import numpy as np
 import soundfile as sf
 from kokoro_onnx import Kokoro
 
 DATA = os.path.expanduser(os.environ.get("CLAUDE_TTS_DATA", "~/.local/share/claude-tts"))
 VOICE = os.environ.get("CLAUDE_TTS_VOICE", "bm_george")
 VOLUME = os.environ.get("CLAUDE_TTS_VOLUME", "1.0")  # pw-play stream volume; >1 boosts
+DRIVE = float(os.environ.get("CLAUDE_TTS_DRIVE", "2.5"))  # loudness compression, 1 = off-ish
+DUCK = os.environ.get("CLAUDE_TTS_DUCK", "35%")  # other audio (music) volume while speaking; "" = off
+
+ducked: dict[int, str] = {}  # sink-input index -> volume to restore
+
+
+def duck():
+    """Turn other playing streams down while speaking (like a car's nav voice)."""
+    if not DUCK or ducked:
+        return
+    try:
+        inputs = json.loads(subprocess.run(["pactl", "-f", "json", "list", "sink-inputs"], capture_output=True, text=True, timeout=2).stdout or "[]")
+    except Exception:
+        return
+    for i in inputs:
+        if i.get("properties", {}).get("application.name") == "pw-play":
+            continue
+        vols = [v.get("value_percent", "100%") for v in i.get("volume", {}).values()]
+        ducked[i["index"]] = vols[0] if vols else "100%"
+        subprocess.run(["pactl", "set-sink-input-volume", str(i["index"]), DUCK], capture_output=True)
+
+
+def unduck():
+    for idx, vol in list(ducked.items()):
+        subprocess.run(["pactl", "set-sink-input-volume", str(idx), vol], capture_output=True)
+    ducked.clear()
 SPEED = float(os.environ.get("CLAUDE_TTS_SPEED", "1.05"))
 PORT = int(os.environ.get("CLAUDE_TTS_PORT", "7723"))
 LANG = "en-gb" if VOICE.startswith("b") else "en-us"
@@ -62,6 +89,7 @@ def stop():
         generation += 1
         if player and player.poll() is None:
             player.kill()
+        unduck()
 
 
 def speak(text: str, gen: int, prio: bool):
@@ -79,6 +107,7 @@ def speak(text: str, gen: int, prio: bool):
                 peak = float(abs(samples).max()) if len(samples) else 0
                 if peak > 0:  # Kokoro output is quiet: normalize so speech sits level with music
                     samples = samples * (0.97 / peak)
+                    samples = np.tanh(DRIVE * samples) / np.tanh(DRIVE)  # compress: louder speech, same peak
                 f = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
                 sf.write(f.name, samples, sr)
                 q.put(f.name)
@@ -88,7 +117,12 @@ def speak(text: str, gen: int, prio: bool):
             q.put(None)
 
     threading.Thread(target=synth, daemon=True).start()
+    first = True
     while (path := q.get()) is not None:
+        if first and gen == generation:
+            first = False
+            with lock:
+                duck()
         try:
             with lock:
                 if gen != generation:
@@ -100,6 +134,7 @@ def speak(text: str, gen: int, prio: bool):
     with lock:
         if gen == generation:
             speaking = prio_active = False
+            unduck()
 
 
 class Handler(BaseHTTPRequestHandler):
