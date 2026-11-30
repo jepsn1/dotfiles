@@ -1,0 +1,14 @@
+[Unit]
+Description=Claude TTS reverse tunnel: server Claude sessions speak through this laptop (port 7723)
+After=network-online.target claude-tts.service
+
+[Service]
+# One tunnel serves every user on the server (it binds the server's 127.0.0.1:7723).
+# Host alias comes from ~/.ssh/config; override with: systemctl --user edit claude-tts-tunnel
+Environment=TTS_TUNNEL_HOST=herdr-marcus
+ExecStart=/usr/bin/ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -R 127.0.0.1:7723:127.0.0.1:7723 ${TTS_TUNNEL_HOST}
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target

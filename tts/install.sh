@@ -29,6 +29,13 @@ systemctl --user daemon-reload
 systemctl --user enable --now claude-tts.service
 systemctl --user restart claude-tts.service
 
+# reverse tunnel so server Claude sessions can speak here (needs the herdr-marcus alias, see ssh/)
+ln -sfn "$TTS/claude-tts-tunnel.service" "$HOME/.config/systemd/user/claude-tts-tunnel.service"
+systemctl --user daemon-reload
+if ssh -G herdr-marcus 2>/dev/null | grep -qx 'hostname metal.jepsn.com'; then
+  systemctl --user enable --now claude-tts-tunnel.service
+fi
+
 # Claude Code Stop hook (added once to ~/.claude/settings.json)
 S="$HOME/.claude/settings.json"; HOOK="$TTS/stop-hook.py"
 [ -f "$S" ] || echo '{}' >"$S"

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Refresh ~/.cache/jarvis/remote.json: agents on every enabled saved herdr SSH machine.
+# [{machine,name,status,cwd}] — or [{machine,error}] for unreachable ones.
+# Run in the background by status.sh (never in its hot path); flock keeps it to one at a time.
+export PATH="$HOME/.local/bin:$PATH"
+S="$HOME/.cache/jarvis"
+mkdir -p "$S"
+exec 9>"$S/remote.lock"
+flock -n 9 || exit 0
+
+out='[]'
+for m in $(herdr machine list --json 2>/dev/null | jq -r '.. | objects | select(has("label")) | select(.enabled != false) | .label' 2>/dev/null); do
+  if r="$(timeout 10 herdr --machine "$m" agent list 2>/dev/null)"; then
+    rows="$(jq -c --arg m "$m" '[.result.agents[]? | {machine: $m, name: (.name // ""), status: (.agent_status // "unknown"), cwd: (.cwd // "")}]' <<<"$r" 2>/dev/null || echo '[]')"
+  else
+    rows="$(jq -cn --arg m "$m" '[{machine: $m, error: "unreachable"}]')"
+  fi
+  out="$(jq -c --argjson a "$out" --argjson b "$rows" -n '$a + $b')"
+done
+printf '%s\n' "$out" >"$S/remote.json.tmp" && mv "$S/remote.json.tmp" "$S/remote.json"

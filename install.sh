@@ -37,6 +37,14 @@ fi
 # claude: AGENTS.md, skills, statusline
 bash "$DOTFILES/.agents/install.sh"
 
+# ssh aliases for herdr server machines (laptop only: the server has no need for them)
+if command -v hyprctl >/dev/null 2>&1; then
+  mkdir -p "$HOME/.ssh" && touch "$HOME/.ssh/config"
+  grep -qF "Include $DOTFILES/ssh/herdr.conf" "$HOME/.ssh/config" || grep -qF 'Include ~/dotfiles/ssh/herdr.conf' "$HOME/.ssh/config" \
+    || { printf 'Include ~/dotfiles/ssh/herdr.conf\n\n' | cat - "$HOME/.ssh/config" >"$HOME/.ssh/config.new" && mv "$HOME/.ssh/config.new" "$HOME/.ssh/config"; }
+  chmod 600 "$HOME/.ssh/config"
+fi
+
 # claude text-to-speech (Kokoro voice, /speak, SUPER+ALT+R/X)
 bash "$DOTFILES/tts/install.sh"
 

@@ -26,6 +26,7 @@ Panel {
   property bool up: false
   property var log: []
   property var workers: []
+  property var offline: []  // saved herdr SSH machines that didn't answer
   property var expanded: ({})
   property bool liveOpen: false
 
@@ -76,8 +77,9 @@ Panel {
     log = (Array.isArray(d.log) ? d.log : []).slice(-20).map(function(e) {
       return { role: e.role === "user" ? "user" : "jarvis", text: clip(e.text, 600), detail: clip(e.detail, 6000), ts: Number(e.ts) || 0 }
     })
+    offline = (Array.isArray(d.machines) ? d.machines : []).slice(0, 10).map(function(m) { return clip(m.machine, 32) })
     workers = (Array.isArray(d.workers) ? d.workers : []).slice(0, 20).map(function(w) {
-      return { name: clip(w.name, 32), status: clip(w.status, 16), cwd: clip(String(w.cwd || "").replace(/^\/home\/[^/]+/, "~"), 80) }
+      return { machine: clip(w.machine, 32), name: clip(w.name, 32), status: clip(w.status, 16), cwd: clip(String(w.cwd || "").replace(/^\/home\/[^/]+/, "~"), 80) }
     })
   }
   function toggleDetail(ts) {
@@ -261,6 +263,7 @@ Panel {
 
           // Workers
           PlainLine { text: strings.t("workers"); font.bold: true; font.pixelSize: Style.font.bodySmall; color: root.dim }
+          PlainLine { visible: root.offline.length > 0; text: strings.t("offline").arg(root.offline.join(", ")); color: root.dim; font.pixelSize: Style.font.caption }
           PlainLine { visible: root.workers.length === 0; text: strings.t("noWorkers"); color: root.dim; font.pixelSize: Style.font.bodySmall }
           Repeater {
             model: root.workers
@@ -268,6 +271,7 @@ Panel {
               required property var modelData
               width: column.width
               spacing: Style.space(8)
+              PlainLine { visible: modelData.machine !== ""; text: modelData.machine; color: root.dim; font.pixelSize: Style.font.caption }
               PlainLine { text: modelData.name; font.bold: true; font.pixelSize: Style.font.bodySmall }
               PlainLine { text: modelData.cwd; color: root.dim; font.pixelSize: Style.font.caption; elide: Text.ElideMiddle; Layout.fillWidth: true }
               PlainLine { text: modelData.status; color: root.statusColor(modelData.status); font.pixelSize: Style.font.caption; font.bold: modelData.status === "blocked" }

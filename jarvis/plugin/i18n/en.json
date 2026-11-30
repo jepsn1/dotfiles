@@ -13,5 +13,6 @@
   "noWorkers": "No worker sessions",
   "empty": "Nothing said yet",
   "details": "Details",
-  "clickDetails": "Click for full details"
+  "clickDetails": "Click for full details",
+  "offline": "Not reachable: %1"
 }

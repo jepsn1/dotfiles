@@ -26,5 +26,9 @@ if [ -f "$B" ] && ! grep -qF "$J/hypr.lua" "$B"; then
   printf '\n-- Jarvis (dotfiles/jarvis)\ndofile("%s")\n' "$J/hypr.lua" >>"$B"
 fi
 
+# server workers: saved herdr SSH machines (interactive; herdr may offer to install itself there)
+herdr machine list --json 2>/dev/null | grep -q '"label"' \
+  || echo "jarvis: to use the server, run once in a terminal: herdr machine add herdr-marcus --label server (also herdr-work1 --label work1, herdr-work2 --label work2)"
+
 echo "jarvis installed. ALT+SPACE (or SUPER+ALT+J) talk, bar icon for the panel. Starts at login (or run: jarvis-up)."
 echo "first run: Claude asks to trust ~/dotfiles/jarvis once; answer it in the jarvis herdr pane."
