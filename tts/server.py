@@ -23,6 +23,7 @@ from kokoro_onnx import Kokoro
 
 DATA = os.path.expanduser(os.environ.get("CLAUDE_TTS_DATA", "~/.local/share/claude-tts"))
 VOICE = os.environ.get("CLAUDE_TTS_VOICE", "bm_george")
+VOLUME = os.environ.get("CLAUDE_TTS_VOLUME", "1.0")  # pw-play stream volume; >1 boosts
 SPEED = float(os.environ.get("CLAUDE_TTS_SPEED", "1.05"))
 PORT = int(os.environ.get("CLAUDE_TTS_PORT", "7723"))
 LANG = "en-gb" if VOICE.startswith("b") else "en-us"
@@ -75,6 +76,9 @@ def speak(text: str, gen: int, prio: bool):
                 if gen != generation:
                     break
                 samples, sr = kokoro.create(c, voice=VOICE, speed=SPEED, lang=LANG)
+                peak = float(abs(samples).max()) if len(samples) else 0
+                if peak > 0:  # Kokoro output is quiet: normalize so speech sits level with music
+                    samples = samples * (0.97 / peak)
                 f = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
                 sf.write(f.name, samples, sr)
                 q.put(f.name)
@@ -89,7 +93,7 @@ def speak(text: str, gen: int, prio: bool):
             with lock:
                 if gen != generation:
                     continue
-                player = subprocess.Popen(["pw-play", path])
+                player = subprocess.Popen(["pw-play", "--volume", VOLUME, path])
             player.wait()
         finally:
             os.unlink(path)

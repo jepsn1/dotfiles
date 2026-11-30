@@ -45,6 +45,9 @@ if [[ -f $pidf ]] && kill -0 "$(cat "$pidf")" 2>/dev/null; then
 else
   claude-hush 2>/dev/null
   rm -f "$wav"
-  pw-record --rate 16000 --channels 1 --format s16 "$wav" & echo $! >"$pidf"
+  # Record from Superwhisper's chosen mic (built-in), not the default source: using a Bluetooth
+  # headset's mic flips it to headset mode, and the reply played during the flip back gets lost.
+  mic="${JARVIS_MIC:-$(superwhisper audio show 2>/dev/null | jq -r '.config.selectedDeviceID // empty' 2>/dev/null)}"
+  pw-record ${mic:+--target "$mic"} --rate 16000 --channels 1 --format s16 "$wav" & echo $! >"$pidf"
   state listening
 fi
