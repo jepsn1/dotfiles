@@ -53,6 +53,14 @@ if command -v hyprctl >/dev/null 2>&1; then
   for u in marcus work1 work2; do systemctl --user enable --now "dev-tunnel@$u" 2>/dev/null || true; done
 fi
 
+# herdr sidebar shade follows the Omarchy theme (theme-set hook)
+if [ -d "$HOME/.config/omarchy/hooks" ]; then
+  mkdir -p "$HOME/.config/omarchy/hooks/theme-set.d"
+  ln -sfn "$DOTFILES/herdr/theme-sync" "$HOME/.config/omarchy/hooks/theme-set.d/20-herdr-sidebar"
+  grep -q '^sidebar_bg' "$HOME/.config/herdr/config.toml" 2>/dev/null \
+    || echo "herdr: add 'sidebar_bg = \"\"' under [theme.custom] in ~/.config/herdr/config.toml for theme-sync" >&2
+fi
+
 # claude text-to-speech (Kokoro voice, /speak, SUPER+ALT+R/X)
 bash "$DOTFILES/tts/install.sh"
 

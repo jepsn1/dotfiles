@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Omarchy theme-set hook: give the herdr sidebar a shade a bit lighter than the
+# theme background (herdr's "terminal" theme can't, since ANSI black = bg in most themes).
+# Rewrites sidebar_bg in ~/.config/herdr/config.toml and reloads herdr.
+set -euo pipefail
+T="$HOME/.local/state/omarchy/current/theme/foot.ini"
+C="$HOME/.config/herdr/config.toml"
+[[ -f $T && -f $C ]] || exit 0
+bg=$(sed -n 's/^background=\([0-9A-Fa-f]\{6\}\).*/\1/p' "$T" | head -1)
+fg=$(sed -n 's/^foreground=\([0-9A-Fa-f]\{6\}\).*/\1/p' "$T" | head -1)
+[[ -n $bg && -n $fg ]] || exit 0
+# blend 7% toward the foreground: works for dark and light themes
+mix() { printf '%02x' $(( (16#${bg:$1:2} * 93 + 16#${fg:$1:2} * 7) / 100 )); }
+hex="#$(mix 0)$(mix 2)$(mix 4)"
+sed -i "s/^sidebar_bg = .*/sidebar_bg = \"$hex\"  # set by dotfiles\/herdr\/theme-sync/" "$C"
+herdr server reload-config >/dev/null 2>&1 || true
