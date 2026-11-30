@@ -114,7 +114,13 @@ Panel {
     repeat: true
     onTriggered: root.refresh()
   }
-  Timer { id: liveHide; interval: root.lastHasDetail ? 15000 : 8000; onTriggered: root.liveOpen = false }
+  // Gone shortly after Jarvis stops talking (longer when there's a detail section to click);
+  // a hovered card stays until the pointer leaves.
+  Timer {
+    id: liveHide
+    interval: root.lastHasDetail ? 6000 : 2500
+    onTriggered: { if (live.containsMouse) restart(); else root.liveOpen = false }
+  }
 
   // Every bar instance (one per monitor) reacts at once when the scripts write state/log.
   FileView { path: Quickshell.env("HOME") + "/.cache/jarvis/state"; watchChanges: true; onFileChanged: root.refresh() }
@@ -152,10 +158,14 @@ Panel {
     }
   }
 
-  // ── Live card: passive, appears while talking, fades 8s after Jarvis finishes ──
+  // Far-right anchor: PopupCard clamps to the screen edge, so the live card lines up
+  // with the right margin (where notifications appear) instead of under the bar icon.
+  Item { id: rightEdge; x: 100000; width: 1; height: button.height }
+
+  // ── Live card: passive, appears while talking, gone a few seconds after Jarvis finishes ──
   PopupCard {
     id: live
-    anchorItem: button
+    anchorItem: rightEdge
     owner: root
     bar: root.bar
     triggerMode: "hover"
@@ -196,6 +206,23 @@ Panel {
       anchors.fill: liveCol
       cursorShape: Qt.PointingHandCursor
       onClicked: root.openDetail(root.lastJarvis)
+    }
+    Text {  // dismiss (on top of the card's click area)
+      anchors.top: parent.top
+      anchors.right: parent.right
+      textFormat: Text.PlainText
+      text: "✕"
+      color: closeArea.containsMouse ? root.foreground : root.dim
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.bodySmall
+      MouseArea {
+        id: closeArea
+        anchors.fill: parent
+        anchors.margins: -Style.space(6)
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: { liveHide.stop(); root.liveOpen = false }
+      }
     }
   }
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Toggle: 1st press records, 2nd press transcribes (Superwhisper) and sends it to Jarvis.
+# While Jarvis is speaking, a press just stops him (press again to talk).
 #   jarvis-talk             toggle voice
 #   jarvis-talk "text"      send typed text instead
 #   jarvis-talk --file X    transcribe X (mono 16 kHz wav) and send (testing)
@@ -42,6 +43,8 @@ if [[ -f $pidf ]] && kill -0 "$(cat "$pidf")" 2>/dev/null; then
   pid="$(cat "$pidf")"; kill -INT "$pid"; rm -f "$pidf"
   for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 0.05; done  # let pw-record finish the wav
   transcribe_send "$wav"
+elif [[ $(curl -sf --max-time 0.3 "http://127.0.0.1:${CLAUDE_TTS_PORT:-7723}/status" | jq -r '.speaking and .prio' 2>/dev/null) == true ]]; then
+  claude-hush 2>/dev/null  # Jarvis is talking: this press means "stop", not "listen"
 else
   claude-hush 2>/dev/null
   rm -f "$wav"
