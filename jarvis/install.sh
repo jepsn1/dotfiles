@@ -10,7 +10,7 @@ fi
 command -v superwhisper >/dev/null || echo "jarvis: warning, superwhisper missing (voice input won't work; typed 'jarvis-talk \"...\"' still does)" >&2
 
 mkdir -p "$HOME/.local/bin" "$HOME/.cache/jarvis" "$HOME/.config/omarchy/plugins"
-for c in jarvis-up jarvis-talk; do ln -sfn "$J/$c" "$HOME/.local/bin/$c"; done
+for c in jarvis-up jarvis-talk jarvis-focus watch-worker; do ln -sfn "$J/$c" "$HOME/.local/bin/$c"; done
 
 # bar widget
 ln -sfn "$J/plugin" "$HOME/.config/omarchy/plugins/jepsn.jarvis"

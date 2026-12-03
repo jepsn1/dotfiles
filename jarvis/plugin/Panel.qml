@@ -21,11 +21,13 @@ Panel {
 
   readonly property string pluginDir: decodeURIComponent(String(Qt.resolvedUrl(".")).replace(/^file:\/\//, "")).replace(/\/$/, "")
   readonly property string talkCmd: Quickshell.env("HOME") + "/.local/bin/jarvis-talk"
+  readonly property string focusCmd: Quickshell.env("HOME") + "/.local/bin/jarvis-focus"
 
   property string jstate: "idle"
   property bool speaking: false
   property bool up: false
   property var log: []
+  property string statusLine: ""  // what Jarvis is doing right now (spoken status line)
   property var workers: []
   property var offline: []  // saved herdr SSH machines that didn't answer
   property var expanded: ({})
@@ -80,11 +82,12 @@ Panel {
     jstate = clip(d.state, 20).trim() || "idle"
     speaking = d.speaking === true
     up = d.up === true
+    statusLine = (d.status && typeof d.status === "object") ? clip(d.status.text, 160) : ""
     log = (Array.isArray(d.log) ? d.log : []).slice(-20).map(function(e) {
       return { role: e.role === "user" ? "user" : "jarvis", text: clip(e.text, 600), detail: clip(e.detail, 6000), ts: Number(e.ts) || 0 }
     })
     offline = (Array.isArray(d.machines) ? d.machines : []).slice(0, 10).map(function(m) { return clip(m.machine, 32) })
-    workers = (Array.isArray(d.workers) ? d.workers : []).slice(0, 20).map(function(w) {
+    workers = (Array.isArray(d.workers) ? d.workers : []).slice(0, 50).map(function(w) {
       return { machine: clip(w.machine, 32), name: clip(w.name, 32), status: clip(w.status, 16), cwd: clip(String(w.cwd || "").replace(/^\/home\/[^/]+/, "~"), 80) }
     })
   }
@@ -94,6 +97,12 @@ Panel {
     expanded = e
   }
   function talk() { Quickshell.execDetached([root.talkCmd]) }
+  function focusWorker(w) {
+    var cmd = [root.focusCmd, w.name]
+    if (w.machine !== "") cmd.push(w.machine)
+    Quickshell.execDetached(cmd)
+    close()
+  }
   function openDetail(entry) {
     if (entry) { var e = Object.assign({}, expanded); e[entry.ts] = true; expanded = e }
     liveOpen = false
@@ -125,7 +134,7 @@ Panel {
   Timer {
     id: liveHide
     interval: root.lastHasDetail ? 6000 : 2500
-    onTriggered: { if (live.containsMouse) restart(); else root.liveOpen = false }
+    onTriggered: { if (root.active) return; if (live.containsMouse) restart(); else root.liveOpen = false }
   }
 
   // Every bar instance (one per monitor) reacts at once when the scripts write state/log.
@@ -141,7 +150,7 @@ Panel {
     function hide(): void { root.close() }
     function toggle(): void { root.opened ? root.close() : root.open() }
     function refresh(): string { root.refresh(); return "ok" }
-    function live(): string { root.refresh(); if (!root.opened) root.liveOpen = true; liveHide.restart(); return "ok" }
+    function live(): string { root.refresh(); if (!root.opened) root.liveOpen = true; if (root.active) liveHide.stop(); else liveHide.restart(); return "ok" }
     function status(): string {
       return JSON.stringify({ state: root.jstate, speaking: root.speaking, up: root.up, workers: root.workers.length, log: root.log.length })
     }
@@ -176,7 +185,10 @@ Panel {
     bar: root.bar
     triggerMode: "hover"
     // Only on the focused monitor, like Omarchy's notifications (each monitor has its own bar).
-    open: root.liveOpen && !root.opened && root.onFocusedMonitor
+    // Never over another bar popup (audio controls etc.): the card yields while one is open,
+    // and closes the moment one opens after it. The shell tracks a single active popout.
+    readonly property bool otherPopupOpen: !!root.bar && !!root.bar.activePopout && root.bar.activePopout !== root
+    open: root.liveOpen && !root.opened && root.onFocusedMonitor && !otherPopupOpen
     contentWidth: live.fittedContentWidth(Style.space(380))
     contentHeight: live.fittedContentHeight(liveCol.implicitHeight)
 
@@ -186,6 +198,13 @@ Panel {
       spacing: Style.space(8)
 
       PlainLine { text: root.glyph(root.phase) + "  " + root.phaseText(root.phase); font.bold: true; color: root.active ? root.foreground : root.dim }
+      PlainLine {  // live status line: the same words just spoken aloud
+        visible: root.statusLine !== "" && root.phase !== "listening" && root.phase !== "transcribing"
+        width: parent.width
+        text: root.statusLine
+        wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
+        font.pixelSize: Style.font.bodySmall
+      }
       PlainLine {
         visible: root.lastUser !== null && root.phase !== "listening" && root.phase !== "transcribing"
         width: parent.width
@@ -301,14 +320,22 @@ Panel {
           PlainLine { visible: root.workers.length === 0; text: strings.t("noWorkers"); color: root.dim; font.pixelSize: Style.font.bodySmall }
           Repeater {
             model: root.workers
-            RowLayout {
+            Item {
+              id: wrow
               required property var modelData
               width: column.width
-              spacing: Style.space(8)
-              PlainLine { visible: modelData.machine !== ""; text: modelData.machine; color: root.dim; font.pixelSize: Style.font.caption }
-              PlainLine { text: modelData.name; font.bold: true; font.pixelSize: Style.font.bodySmall }
-              PlainLine { text: modelData.cwd; color: root.dim; font.pixelSize: Style.font.caption; elide: Text.ElideMiddle; Layout.fillWidth: true }
-              PlainLine { text: modelData.status; color: root.statusColor(modelData.status); font.pixelSize: Style.font.caption; font.bold: modelData.status === "blocked" }
+              height: wline.implicitHeight + Style.space(6)
+              Rectangle { anchors.fill: parent; radius: Style.space(4); color: root.foreground; opacity: wma.containsMouse ? 0.1 : 0 }
+              RowLayout {
+                id: wline
+                anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                spacing: Style.space(8)
+                PlainLine { visible: wrow.modelData.machine !== ""; text: wrow.modelData.machine; color: root.dim; font.pixelSize: Style.font.caption }
+                PlainLine { text: wrow.modelData.name; font.bold: true; font.pixelSize: Style.font.bodySmall }
+                PlainLine { text: wrow.modelData.cwd; color: root.dim; font.pixelSize: Style.font.caption; elide: Text.ElideMiddle; Layout.fillWidth: true }
+                PlainLine { text: wrow.modelData.status; color: root.statusColor(wrow.modelData.status); font.pixelSize: Style.font.caption; font.bold: wrow.modelData.status === "blocked" }
+              }
+              MouseArea { id: wma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.focusWorker(wrow.modelData) }
             }
           }
 

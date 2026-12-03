@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Block until a herdr agent needs the user or has finished, then print one line and exit.
+#   watch-worker <name> [machine]
+# Run it with the Bash tool's run_in_background: the harness re-invokes Jarvis when it exits.
+# Exits on: blocked (waiting on approval/question), or idle for 3 checks in a row (~10 s) (done; the
+# streak skips the brief idle right after a prompt is sent). Also exits if the agent vanishes
+# or the machine stays unreachable. Gives up after 6 h.
+set -uo pipefail
+export PATH="$HOME/.local/bin:$PATH"
+name="${1:?agent name}"; machine="${2:-}"
+h=(herdr); [[ -n $machine ]] && h=(herdr --machine "$machine")
+idle=0; fail=0; end=$((SECONDS + 21600)); sleep 10  # let the agent leave idle after being prompted
+while (( SECONDS < end )); do
+  out="$(timeout 20 "${h[@]}" agent get "$name" 2>/dev/null)"
+  st="$(jq -r '.result.agent.agent_status // empty' <<<"$out" 2>/dev/null)"
+  if [[ -z $st ]]; then
+    fail=$((fail+1))
+    if jq -e '.error.code == "agent_not_found"' <<<"$out" >/dev/null 2>&1; then echo "$name${machine:+ on $machine}: GONE (agent no longer exists)"; exit 0; fi
+    (( fail >= 6 )) && { echo "$name${machine:+ on $machine}: UNREACHABLE"; exit 0; }
+  else
+    fail=0
+    case $st in
+      blocked) echo "$name${machine:+ on $machine}: BLOCKED (waiting on the user)"; exit 0 ;;
+      idle) idle=$((idle+1)); (( idle >= 3 )) && { echo "$name${machine:+ on $machine}: DONE (idle)"; exit 0; } ;;
+      *) idle=0 ;;
+    esac
+  fi
+  sleep 3
+done
+echo "$name${machine:+ on $machine}: TIMEOUT after 6h"

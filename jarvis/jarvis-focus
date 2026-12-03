@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Jump to a herdr agent: focus it in herdr, then raise the herdr window (or open one).
+#   jarvis-focus <name>               local agent
+#   jarvis-focus <name> <machine>     agent on a saved SSH machine: focused there, and your normal
+#                                     herdr window is raised. Never opens extra windows.
+set -uo pipefail
+export PATH="$HOME/.local/bin:$PATH"
+name="${1:?agent name}"; machine="${2:-}"
+
+focus_agent() {
+  if [[ -n $machine ]]; then herdr --machine "$machine" agent focus "$name"; else herdr agent focus "$name"; fi >/dev/null 2>&1
+}
+
+tree() { local p; echo "$1"; for p in $(pgrep -P "$1" 2>/dev/null); do tree "$p"; done; }
+
+# Address of a Hyprland window running the plain local herdr client (not the server, not --remote).
+herdr_window() {
+  local addr pid p cmd
+  while IFS=$'\t' read -r addr pid; do
+    for p in $(tree "$pid"); do
+      [[ $(cat /proc/$p/comm 2>/dev/null) == herdr ]] || continue
+      cmd="$(tr '\0' ' ' </proc/$p/cmdline 2>/dev/null)"
+      [[ $cmd == *"herdr server"* || $cmd == *"--remote"* ]] && continue
+      echo "$addr"; return 0
+    done
+  done < <(hyprctl clients -j 2>/dev/null | jq -r '.[] | "\(.address)\t\(.pid)"')
+  return 1
+}
+
+focus_agent
+if ! addr="$(herdr_window)"; then  # no herdr window yet: open the normal one
+  setsid -f xdg-terminal-exec herdr >/dev/null 2>&1 </dev/null
+  for _ in $(seq 1 40); do sleep 0.2; addr="$(herdr_window)" && break; done
+  sleep 0.5; focus_agent
+fi
+if [[ -n ${addr:-} ]]; then  # Hyprland lua dispatch syntax first, legacy as fallback (same as omarchy-launch-or-focus)
+  hyprctl dispatch "hl.dsp.focus({ window = \"address:$addr\" })" >/dev/null 2>&1 || hyprctl dispatch focuswindow "address:$addr" >/dev/null 2>&1
+fi
+exit 0
