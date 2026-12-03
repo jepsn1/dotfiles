@@ -16,6 +16,7 @@ import re
 import subprocess
 import tempfile
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
@@ -38,8 +39,9 @@ def output_asleep() -> bool:
     except Exception:
         return True
 VOLUME = os.environ.get("CLAUDE_TTS_VOLUME", "1.0")  # pw-play stream volume; >1 boosts
-DUCK = os.environ.get("CLAUDE_TTS_DUCK", "50%")  # other audio (music) volume while speaking; "" = off
+DUCK = os.environ.get("CLAUDE_TTS_DUCK", "50%")  # other audio: RELATIVE to its current volume while speaking (50% = half as loud, never louder); "" = off
 
+status_active = False  # a status line is being spoken: later replies wait for it instead of cutting it off
 ducked: dict[int, str] = {}  # sink-input index -> volume to restore
 
 
@@ -55,8 +57,13 @@ def duck():
         if i.get("properties", {}).get("application.name") == "pw-play":
             continue
         vols = [v.get("value_percent", "100%") for v in i.get("volume", {}).values()]
-        ducked[i["index"]] = vols[0] if vols else "100%"
-        subprocess.run(["pactl", "set-sink-input-volume", str(i["index"]), DUCK], capture_output=True)
+        cur = vols[0] if vols else "100%"
+        ducked[i["index"]] = cur
+        try:  # relative: scale the stream's own volume, so a quiet stream is never turned UP
+            target = f"{max(1, round(float(cur.rstrip('%')) * float(DUCK.rstrip('%')) / 100))}%"
+        except ValueError:
+            continue
+        subprocess.run(["pactl", "set-sink-input-volume", str(i["index"]), target], capture_output=True)
 
 
 def unduck():
@@ -121,18 +128,19 @@ def chunks(text: str, limit: int = 220):
 
 
 def stop():
-    global generation, player
+    global generation, player, status_active
     with lock:
         generation += 1
+        status_active = False
         if player and player.poll() is None:
             player.kill()
         unduck()
 
 
-def speak(text: str, gen: int, prio: bool):
+def speak(text: str, gen: int, prio: bool, status: bool = False):
     """Synthesize chunk N+1 while chunk N plays."""
-    global player, speaking, prio_active
-    speaking, prio_active = True, prio
+    global player, speaking, prio_active, status_active
+    speaking, prio_active, status_active = True, prio, status
     q: queue.Queue = queue.Queue(maxsize=2)
 
     lead_first = LEAD_IN_ASLEEP if output_asleep() else LEAD_IN_AWAKE
@@ -174,7 +182,7 @@ def speak(text: str, gen: int, prio: bool):
             os.unlink(path)
     with lock:
         if gen == generation:
-            speaking = prio_active = False
+            speaking = prio_active = status_active = False
             unduck()
 
 
@@ -190,6 +198,18 @@ class Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
         path, _, query = self.path.partition("?")
         prio = "prio=1" in query
+        status = "status=1" in query
+        if path == "/say" and status:  # "what I'm doing" line: never interrupts, never interrupted
+            if speaking:
+                return self._ok(b"busy")
+            if body.strip():
+                threading.Thread(target=speak, args=(body, generation, False, True), daemon=True).start()
+            return self._ok(b"ok")
+        if path == "/say":  # a reply waits for a status line to finish instead of cutting it off
+            for _ in range(80):
+                if not status_active:
+                    break
+                time.sleep(0.1)
         if path == "/say" and prio_active and not prio:
             return self._ok(b"busy")  # don't talk over Jarvis
         stop()

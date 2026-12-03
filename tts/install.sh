@@ -50,6 +50,13 @@ if ! grep -qF "$HOOK" "$S"; then
   jq --arg c "$HOOK" '.hooks.Stop += [{"hooks":[{"type":"command","command":$c,"timeout":10}]}]' "$S" >"$tmp" && mv "$tmp" "$S"
 fi
 
+# Jarvis status lines: PreToolUse hook speaks what Jarvis is about to do (Jarvis session only)
+SH="$TTS/status-hook.py"
+if ! grep -qF "$SH" "$S"; then
+  tmp="$(mktemp)"
+  jq --arg c "$SH" '.hooks.PreToolUse += [{"hooks":[{"type":"command","command":$c,"timeout":5}]}]' "$S" >"$tmp" && mv "$tmp" "$S"
+fi
+
 # Hyprland keys (SUPER+ALT+R read, SUPER+ALT+X stop)
 B="$HOME/.config/hypr/bindings.lua"
 if [ -f "$B" ] && ! grep -qF "$TTS/hypr.lua" "$B"; then

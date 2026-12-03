@@ -102,23 +102,49 @@ def jarvis(raw: str):
     parts = re.split(r"(?m)^\s*---\s*$", raw, maxsplit=1)
     summary = parts[0].strip()
     detail = parts[1].strip() if len(parts) > 1 else ""
+    # The card/panel shows exactly what is spoken (cleaned text + the details hint), word for word.
+    spoken = clean(summary)
+    if spoken and detail:
+        spoken += " Details are on screen."
     d = os.path.expanduser("~/.cache/jarvis")
     os.makedirs(d, exist_ok=True)
     with open(os.path.join(d, "log.jsonl"), "a") as f:
-        f.write(json.dumps({"role": "jarvis", "text": summary, "detail": detail, "ts": time.time()}) + "\n")
+        f.write(json.dumps({"role": "jarvis", "text": spoken, "detail": detail, "ts": time.time()}) + "\n")
     with open(os.path.join(d, "state"), "w") as f:
         f.write("idle")
+    try:
+        os.unlink(os.path.join(d, "status.json"))  # the reply replaces the running status line
+    except OSError:
+        pass
     save_session(clean(summary))
-    if summary:
-        say(clean(summary) + (" Details are on screen." if detail else ""), prio=True)
+    if spoken:
+        say(spoken, prio=True)
     import subprocess  # wake the bar widget now instead of on its next poll
     subprocess.Popen(["omarchy-shell", "jepsn.jarvis", "live"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def is_jarvis() -> bool:
+    """JARVIS=1, or (herdr restores sessions without env) this pane is the herdr agent named jarvis running in the jarvis project dir."""
+    if os.environ.get("JARVIS") == "1":
+        return True
+    pane = os.environ.get("HERDR_PANE_ID")
+    if not pane:
+        return False
+    import subprocess
+    try:
+        out = subprocess.run(["herdr", "agent", "get", "jarvis"], capture_output=True, text=True, timeout=3).stdout
+        a = json.loads(out)["result"]["agent"]
+        home = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "jarvis"))
+        # names aren't unique across machines/sessions: also require the Jarvis project dir
+        return a["pane_id"] == pane and os.path.realpath(a.get("cwd", "")) == home
+    except Exception:
+        return False
 
 
 def main():
     data = json.load(sys.stdin)
     os.makedirs(STATE, exist_ok=True)
-    if os.environ.get("JARVIS") == "1":  # before skip-next: Jarvis replies are never skipped
+    if is_jarvis():  # before skip-next: Jarvis replies are never skipped
         raw = data.get("last_assistant_message")
         raw = raw if isinstance(raw, str) else ""
         if not raw and data.get("transcript_path"):
